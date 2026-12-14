@@ -2,9 +2,9 @@
 
 This repository, **Hanasu**, is a modified and renamed version of **VoiceInk** by Beingpax (https://github.com/Beingpax/VoiceInk), taken at upstream commit `c09cc1f` (2026-10-01) and distributed under the GNU General Public License v3.0 (see `LICENSE`).
 
-As required by section 5(a) of the GPL, the files below were added or modified relative to that upstream commit. The modifications are dated 2026-09-18 to 2026-10-27. `README.md` was replaced, and the original README is kept unchanged at `docs/UPSTREAM-README.md`.
+As required by section 5(a) of the GPL, the files below were added or modified relative to that upstream commit. The modifications are dated 2026-09-18 to 2026-12-14. `README.md` was replaced, and the original README is kept unchanged at `docs/UPSTREAM-README.md`.
 
-The first commit in this repository (`d04a88f`) holds upstream `c09cc1f` unchanged, so `git diff d04a88f v2.21-jp.6` shows exactly these changes for the release tagged `v2.21-jp.6`.
+The first commit in this repository (`d04a88f`) holds upstream `c09cc1f` unchanged, so `git diff d04a88f v2.21-jp.7` shows exactly these changes for the release tagged `v2.21-jp.7`.
 
 - `Makefile` (modified)
 - `Package.swift` (added)
@@ -116,3 +116,36 @@ Renamed to Hanasu on 2026-10-26: user-visible text, app and menu bar icons (`Voi
 - `VoiceInk/Infrastructure/Providers/Enhancement/VoiceInkRefine/VoiceInkRefineModelDownloader.swift` (modified)
 - `VoiceInk/Infrastructure/RemoteConfig/AnnouncementsService.swift` (modified)
 - `VoiceInk/Localizable.xcstrings` (modified)
+
+Added 2026-11-03 to 2026-12-14: Right Option inserts what has been said so far while recording continues; and changes ported from upstream VoiceInk by Beingpax: the display kept awake while recording (PR #1064, by ofa1), paste reliability (PR #1009), Direct Typing (PR #1017 and f648d27), failed-paste detection (PR #1100), and Soniox V6 (648b97a) with LLMkit moved to `a7541e0`. Files changed for these, beyond the ones listed above:
+
+- `Tests/RecordingCoreTests/DictationParts.boss.test.swift` (added)
+- `Tests/RecordingCoreTests/DirectTypingChunks.boss.test.swift` (added)
+- `VoiceInk.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` (modified)
+- `VoiceInk/App/Migrations/StreamingKeysMigration.swift` (modified)
+- `VoiceInk/App/Notifications/NotificationManager.swift` (modified)
+- `VoiceInk/App/Notifications/Views/AppNotificationView.swift` (modified)
+- `VoiceInk/Features/Recording/Capture/Recorder.swift` (modified)
+- `VoiceInk/Features/Recording/Components/RecorderComponents.swift` (modified)
+- `VoiceInk/Features/Recording/Context/RecordingContextSnapshot.swift` (modified)
+- `VoiceInk/Features/Recording/Core/DictationParts.swift` (added)
+- `VoiceInk/Features/Recording/Core/DirectTypingChunks.swift` (added)
+- `VoiceInk/Features/Recording/Presentation/MiniWindowManager.swift` (modified)
+- `VoiceInk/Features/Recording/Presentation/NotchWindowManager.swift` (modified)
+- `VoiceInk/Features/Recording/Presentation/RecorderUIManager.swift` (modified)
+- `VoiceInk/Features/Recording/Streaming/StreamingTranscriptionService.swift` (modified)
+- `VoiceInk/Features/Recording/Views/MiniRecorderView.swift` (modified)
+- `VoiceInk/Features/Recording/Views/NotchRecorderView.swift` (modified)
+- `VoiceInk/Features/Recording/Workflows/TranscriptionDelivery.swift` (modified)
+- `VoiceInk/Features/Shortcuts/Coordination/RecorderPanelShortcutManager.swift` (modified)
+- `VoiceInk/Features/Shortcuts/Models/ShortcutAction.swift` (modified)
+- `VoiceInk/Features/Shortcuts/State/ShortcutMigration.swift` (modified)
+- `VoiceInk/Infrastructure/Providers/Transcription/Cloud/SonioxProvider.swift` (modified)
+- `VoiceInk/Infrastructure/Providers/Transcription/Cloud/Streaming/SonioxStreamingProvider.swift` (modified)
+- `VoiceInk/Infrastructure/Providers/Transcription/Contracts/StreamingTranscriptionProvider.swift` (modified)
+- `VoiceInk/Infrastructure/SystemIntegration/Paste/ClipboardManager.swift` (modified)
+- `VoiceInk/Infrastructure/SystemIntegration/Paste/CursorPaster.swift` (modified)
+- `VoiceInk/Infrastructure/SystemIntegration/Paste/DirectTextTyper.swift` (added)
+- `VoiceInk/Infrastructure/SystemIntegration/Paste/PasteMethod.swift` (modified)
+- `VoiceInk/Infrastructure/SystemIntegration/Paste/PasteReadWatcher.swift` (added)
+- `VoiceInk/Infrastructure/SystemIntegration/Processes/ScreenSleepPreventer.swift` (added)

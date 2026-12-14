@@ -12,6 +12,17 @@ protocol TranscriptionSession: AnyObject {
 
     /// Cancel the session and clean up resources.
     func cancel()
+
+    /// Whether `finalizeSegment()` can insert part of the dictation now.
+    var canFinalizeSegment: Bool { get }
+
+    /// Finalizes what has been said so far without ending the recording and returns its text,
+    /// or nil when this session cannot. `transcribe(audioURL:)` then returns only the rest.
+    func finalizeSegment() async -> String?
+
+    /// Whether the last `transcribe(audioURL:)` came from the live stream. False means the
+    /// whole file was transcribed, including any part already inserted.
+    var transcribedFromStream: Bool { get }
 }
 
 // MARK: - File-Based Session
@@ -43,6 +54,12 @@ final class FileTranscriptionSession: TranscriptionSession {
     func cancel() {
         // No-op for file-based transcription
     }
+
+    var canFinalizeSegment: Bool { false }
+
+    func finalizeSegment() async -> String? { nil }
+
+    var transcribedFromStream: Bool { false }
 }
 
 // MARK: - Streaming Session
@@ -55,6 +72,7 @@ final class StreamingTranscriptionSession: TranscriptionSession {
     private var model: (any TranscriptionModel)?
     private var context: TranscriptionRequestContext = .currentDefaults
     private var streamingFailed = false
+    private(set) var transcribedFromStream = false
     private var startupTask: Task<Void, Never>?
     private var startupTaskID: UUID?
     private let logger = Logger(subsystem: "com.prakashjoshipax.voiceink", category: "StreamingTranscriptionSession")
@@ -133,6 +151,7 @@ final class StreamingTranscriptionSession: TranscriptionSession {
                     logger.notice(
                         "Streaming transcript received elapsed=\(Date().timeIntervalSince(start), format: .fixed(precision: 3), privacy: .public)s chars=\(text.count, privacy: .public)"
                     )
+                    transcribedFromStream = true
                     return text
                 case .requiresBatchFallback:
                     logger.notice("Streaming provider requested full batch transcription")
@@ -172,5 +191,14 @@ final class StreamingTranscriptionSession: TranscriptionSession {
         startupTask = nil
         startupTaskID = nil
         streamingService.cancel()
+    }
+
+    var canFinalizeSegment: Bool {
+        !streamingFailed && streamingService.canFinalizeSegment
+    }
+
+    func finalizeSegment() async -> String? {
+        guard canFinalizeSegment else { return nil }
+        return await streamingService.finalizeSegment()
     }
 }

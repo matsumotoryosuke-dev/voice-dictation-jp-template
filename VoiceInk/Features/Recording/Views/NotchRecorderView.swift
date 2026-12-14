@@ -7,6 +7,7 @@ struct NotchRecorderView<S: RecorderStateProvider & ObservableObject>: View {
     let onRecordButtonTapped: () -> Void
     let onCloseTapped: () -> Void
     let onAssistantFollowUp: (String) -> Void
+    let onInsertTapped: () -> Void
     @AppStorage(RecorderDisplaySettingsKeys.showLiveTranscript) private var showLiveTranscript = true
     /// Bumped on every screen reconfiguration to invalidate the view. The notch metrics below
     /// come from AppKit, which SwiftUI cannot observe on its own, so without this the view keeps
@@ -218,8 +219,13 @@ struct NotchRecorderView<S: RecorderStateProvider & ObservableObject>: View {
         VStack(spacing: 0) {
             if displayState == .liveText {
                 Divider().background(Color.white.opacity(0.15))
-                LiveTranscriptView(text: stateProvider.partialTranscript)
-                    .padding(.horizontal, 8)
+                HStack(alignment: .bottom, spacing: 0) {
+                    LiveTranscriptView(text: stateProvider.partialTranscript)
+                    RecorderInsertButton(action: onInsertTapped)
+                        .padding(.trailing, 6)
+                        .padding(.bottom, 6)
+                }
+                .padding(.horizontal, 8)
             }
         }
         .frame(height: displayState == .liveText ? transcriptPanelHeight : 0)

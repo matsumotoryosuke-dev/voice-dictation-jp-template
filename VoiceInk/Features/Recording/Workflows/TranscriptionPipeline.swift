@@ -55,6 +55,8 @@ class TranscriptionPipeline {
     ///   - shouldCancel: Returns true if the user requested cancellation.
     ///   - onCancel: Called when cancellation is detected to cancel active session state.
     ///   - onDismiss: Called when delivery should close the recorder panel.
+    ///   - insertedParts: Parts of this dictation already inserted while recording went on;
+    ///     the session then transcribes only the rest.
     func run(
         transcription: Transcription,
         audioURL: URL,
@@ -70,7 +72,8 @@ class TranscriptionPipeline {
         shouldCancel: () -> Bool,
         onCancel: @escaping () async -> Void,
         onDismiss: @escaping () async -> Void,
-        assistant: AssistantHooks = .inactive
+        assistant: AssistantHooks = .inactive,
+        insertedParts: DictationParts = DictationParts()
     ) async {
         let model = transcriptionConfiguration.model
         var finalText: String?
@@ -155,6 +158,37 @@ class TranscriptionPipeline {
 
             text = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
+            if !insertedParts.isEmpty, session?.transcribedFromStream != true {
+                // Part of this dictation is already in the text field, and this text is the
+                // whole recording transcribed again: pasting it would repeat that part.
+                logger.notice("Not inserting the rest: the live stream did not finish, so this text repeats the inserted part")
+                NotificationManager.shared.showNotification(
+                    title: String(localized: "Hanasu could not finish the rest live, so it inserted nothing more. The whole dictation is in History."),
+                    type: .warning,
+                    duration: 6.0
+                )
+                transcription.text = text
+                transcription.duration = await AudioFileMetadata.duration(for: audioURL)
+                transcription.transcriptionModelName = modelUsed.displayName
+                transcription.transcriptionStatus = TranscriptionStatus.completed.rawValue
+                DictationJournal.append(DictationJournalEntry(
+                    clipSeconds: transcription.duration,
+                    levelDecibels: AudioFileMetadata.meanLevelDecibels(for: audioURL),
+                    apiSeconds: transcriptionDuration,
+                    model: modelUsed.displayName,
+                    characters: 0,
+                    fallbackReason: outcome.fallbackReason.map { String(describing: $0) },
+                    error: "rest not inserted: whole-file transcript after an inserted part"))
+                do {
+                    try modelContext.save()
+                } catch {
+                    logger.error("Failed to save transcription: \(error, privacy: .public)")
+                }
+                SoundManager.shared.playStopSound()
+                await onDismiss()
+                return
+            }
+
             if SilenceGuard.isNoiseOnly(text, meanLevelDecibels: AudioFileMetadata.meanLevelDecibels(for: audioURL)) {
                 logger.notice("Dropped a lone interjection from a near-silent recording")
                 text = ""
@@ -167,7 +201,10 @@ class TranscriptionPipeline {
                 text = withoutSilentStartInterjection
             }
 
-            if text.isEmpty {
+            if text.isEmpty && !insertedParts.isEmpty {
+                // Everything said was inserted already; stopping right after is normal.
+                SoundManager.shared.playStopSound()
+            } else if text.isEmpty {
                 // Distinguishable from a failed request, so a dead microphone is recognisable.
                 // Nothing is delivered either: pasting an empty string wipes whatever the
                 // paste path had in the clipboard and looks like the key did nothing.
@@ -176,7 +213,10 @@ class TranscriptionPipeline {
                     type: .warning,
                     duration: 4.0
                 )
-                transcription.text = ""
+            }
+
+            if text.isEmpty {
+                transcription.text = insertedParts.inserted.trimmingCharacters(in: .whitespacesAndNewlines)
                 transcription.duration = await AudioFileMetadata.duration(for: audioURL)
                 transcription.transcriptionModelName = modelUsed.displayName
                 transcription.transcriptionStatus = TranscriptionStatus.completed.rawValue
@@ -187,7 +227,7 @@ class TranscriptionPipeline {
                     model: modelUsed.displayName,
                     characters: 0,
                     fallbackReason: outcome.fallbackReason.map { String(describing: $0) },
-                    error: "empty transcript"))
+                    error: insertedParts.isEmpty ? "empty transcript" : "empty rest after inserted parts"))
                 do {
                     try modelContext.save()
                 } catch {
@@ -197,7 +237,8 @@ class TranscriptionPipeline {
                 return
             }
 
-            if !assistant.isFollowUp,
+            // A trigger word only counts at the start of a dictation, not of its last part.
+            if !assistant.isFollowUp, insertedParts.isEmpty,
                 let processedText = triggerWordModeSelection(text)
             {
                 text = processedText
@@ -220,7 +261,11 @@ class TranscriptionPipeline {
 
             let actualDuration = await AudioFileMetadata.duration(for: audioURL)
 
-            transcription.text = cleanedText
+            // History keeps the whole dictation as one record, parts included.
+            transcription.text = insertedParts.isEmpty
+                ? cleanedText
+                : (insertedParts.inserted + insertedParts.pasteText(for: cleanedText, appendingTrailingSpace: false))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
             transcription.duration = actualDuration
             transcription.transcriptionModelName = modelUsed.displayName
             transcription.transcriptionDuration = transcriptionDuration
@@ -398,7 +443,8 @@ class TranscriptionPipeline {
                 responseConfig: responseConfig,
                 responseError: responseError,
                 isAssistantFollowUp: assistant.isFollowUp,
-                sendAfterPaste: sendAfterPaste
+                sendAfterPaste: sendAfterPaste,
+                insertedParts: insertedParts
             ),
             actions: TranscriptionDelivery.Actions(
                 setState: onStateChange,

@@ -16,7 +16,8 @@ class NotchWindowManager {
         assistantSession: AssistantSession,
         onRecordButtonTapped: @escaping () -> Void,
         onCloseTapped: @escaping () -> Void,
-        onAssistantFollowUp: @escaping (String) -> Void
+        onAssistantFollowUp: @escaping (String) -> Void,
+        onInsertTapped: @escaping () -> Void
     ) {
         self.makeView = {
             AnyView(
@@ -26,7 +27,8 @@ class NotchWindowManager {
                     assistantSession: assistantSession,
                     onRecordButtonTapped: onRecordButtonTapped,
                     onCloseTapped: onCloseTapped,
-                    onAssistantFollowUp: onAssistantFollowUp
+                    onAssistantFollowUp: onAssistantFollowUp,
+                    onInsertTapped: onInsertTapped
                 )
             )
         }

@@ -105,6 +105,9 @@ class VoiceInkEngine: NSObject, ObservableObject {
     private var activeRecordingContextStore: RecordingContextSnapshotStore?
     private var activeRecordingContextTasks: [Task<Void, Never>] = []
     private var voiceInkRefinePreparationTask: Task<Void, Never>?
+    /// Parts of the current dictation already inserted while recording goes on.
+    private var dictationParts = DictationParts()
+    private var pendingInsert: Task<Void, Never>?
 
     let recorder = Recorder()
     var recordedFile: URL? = nil
@@ -194,6 +197,12 @@ class VoiceInkEngine: NSObject, ObservableObject {
         }
 
         if recordingState == .recording {
+            if let pendingInsert {
+                // The part being inserted lands first; the stop then takes only the rest.
+                await pendingInsert.value
+                guard recordingState == .recording else { return }
+            }
+            let insertedParts = dictationParts
             activePipelineUseCase = activeRecordingUseCase
             activeRecordingUseCase = .newSession
             activeRecordingStartID = nil
@@ -217,7 +226,8 @@ class VoiceInkEngine: NSObject, ObservableObject {
                         on: transcription,
                         audioURL: recordedFile,
                         contextStore: activeRecordingContextStore,
-                        sendAfterPaste: sendAfterPaste
+                        sendAfterPaste: sendAfterPaste,
+                        insertedParts: insertedParts
                     )
                 } else {
                     await finishActiveRecorderCancellation()
@@ -237,6 +247,7 @@ class VoiceInkEngine: NSObject, ObservableObject {
             activePipelineTranscriptionID = nil
             shouldCancelRecording = false
             partialTranscript = ""
+            dictationParts = DictationParts()
             activeRecordingUseCase = recordingUseCase
             clearActiveRecordingContext()
 
@@ -543,7 +554,8 @@ class VoiceInkEngine: NSObject, ObservableObject {
         on transcription: Transcription,
         audioURL: URL,
         contextStore: RecordingContextSnapshotStore?,
-        sendAfterPaste: Bool
+        sendAfterPaste: Bool,
+        insertedParts: DictationParts = DictationParts()
     ) async {
         guard
             let transcriptionConfiguration = currentSessionTranscriptionConfiguration
@@ -635,27 +647,113 @@ class VoiceInkEngine: NSObject, ObservableObject {
                     guard let self, self.activePipelineTranscriptionID == transcriptionID else { return }
                     self.assistantSession.fail(message)
                 }
-            )
+            ),
+            insertedParts: insertedParts
         )
 
-        let didFinishActivePipeline = activePipelineTranscriptionID == transcriptionID
-        if didFinishActivePipeline {
-            await cleanupResources()
-            activePipelineTranscriptionID = nil
-            currentSession = nil
-            currentSessionTranscriptionConfiguration = nil
-            recordedFile = nil
-            shouldCancelRecording = false
-            activePipelineUseCase = .newSession
-            clearActiveRecordingContext()
+        defer {
+            canceledPipelineTranscriptionIDs.remove(transcriptionID)
         }
-        canceledPipelineTranscriptionIDs.remove(transcriptionID)
 
-        if didFinishActivePipeline
-            && (recordingState == .transcribing || recordingState == .enhancing || recordingState == .busy)
-        {
+        // Upstream PR #1009: a new recording can start while cleanup awaits, so check again
+        // after it before clearing that recording's state.
+        guard activePipelineTranscriptionID == transcriptionID else { return }
+        await cleanupResources()
+        guard activePipelineTranscriptionID == transcriptionID else { return }
+
+        activePipelineTranscriptionID = nil
+        currentSession = nil
+        currentSessionTranscriptionConfiguration = nil
+        recordedFile = nil
+        shouldCancelRecording = false
+        activePipelineUseCase = .newSession
+        clearActiveRecordingContext()
+
+        if recordingState == .transcribing || recordingState == .enhancing || recordingState == .busy {
             recordingState = .idle
         }
+    }
+
+    // MARK: - Insert So Far
+
+    /// Inserts what has been said so far into the text field and keeps recording; the stop
+    /// then inserts only the rest. Needs a live stream that can be finalized mid-way (Soniox),
+    /// and a mode that pastes the text as heard: an AI rewrite of the last part alone would not
+    /// read on from raw parts before it.
+    func insertTranscriptSoFar() async {
+        guard recordingState == .recording,
+            let startID = activeRecordingStartID,
+            !activeRecordingUseCase.isAssistantFollowUp,
+            !shouldCancelRecording,
+            pendingInsert == nil,
+            let session = currentSession,
+            session.canFinalizeSegment
+        else {
+            return
+        }
+
+        guard ModeRuntimeResolver.outputConfiguration().outputMode == .paste,
+            !isEnhancementOnForCurrentMode
+        else {
+            NotificationManager.shared.showNotification(
+                title: String(localized: "Insert so far works in a mode that pastes the text without AI enhancement."),
+                type: .info,
+                duration: 4.0
+            )
+            return
+        }
+
+        let insert = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.insertPart(from: session, startID: startID)
+        }
+        pendingInsert = insert
+        await insert.value
+        pendingInsert = nil
+    }
+
+    private func insertPart(from session: TranscriptionSession, startID: UUID) async {
+        guard let raw = await session.finalizeSegment() else {
+            logger.notice("Insert so far: the stream gave no part; the text stays for the stop")
+            return
+        }
+        guard recordingState == .recording,
+            activeRecordingStartID == startID,
+            !shouldCancelRecording
+        else {
+            return
+        }
+
+        // The same clean-up the pipeline gives a whole dictation, short of what needs the file.
+        var text = TranscriptionOutputFilter.filter(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if ModeRuntimeResolver.transcriptionFormattingConfiguration().isTextFormattingEnabled {
+            text = ParagraphFormatter.format(text)
+        }
+        text = WordReplacementService.shared.applyReplacements(to: text, using: modelContext)
+
+        let pasted = dictationParts.pasteText(
+            for: text,
+            appendingTrailingSpace: UserDefaults.standard.bool(forKey: "AppendTrailingSpace")
+        )
+        let autoLearnText = dictationParts.inserted + pasted
+        if !dictationParts.isEmpty {
+            await AutoLearnService.shared.dictationWillContinue()
+        }
+        dictationParts.record(pasted)
+        _ = await CursorPaster.startPasteAtCursor(pasted, autoLearnText: autoLearnText).value
+        logger.notice("Inserted part chars=\(pasted.count, privacy: .public) total=\(self.dictationParts.inserted.count, privacy: .public)")
+    }
+
+    private var isEnhancementOnForCurrentMode: Bool {
+        guard let enhancementService, let aiService = enhancementService.getAIService() else {
+            return false
+        }
+        let configuration = ModeRuntimeResolver.currentEnhancementConfiguration(
+            enhancementService: enhancementService,
+            aiService: aiService
+        )
+        return configuration.isEnabled && enhancementService.isConfigured(for: configuration)
     }
 
     private func selectTriggerWordModeIfNeeded(for text: String) -> String? {
@@ -700,6 +798,7 @@ class VoiceInkEngine: NSObject, ObservableObject {
         canceledPipelineTranscriptionIDs.removeAll()
         shouldCancelRecording = false
         partialTranscript = ""
+        dictationParts = DictationParts()
         assistantSession.reset()
         activeRecordingUseCase = .newSession
         activePipelineUseCase = .newSession
@@ -864,9 +963,9 @@ class VoiceInkEngine: NSObject, ObservableObject {
         let preparationTask = voiceInkRefinePreparationTask
         voiceInkRefinePreparationTask = nil
         preparationTask?.cancel()
-        await preparationTask?.value
-
         enhancementService?.clearCapturedContexts()
+
+        await preparationTask?.value
         await enhancementService?
             .getAIService()?
             .voiceInkRefineService

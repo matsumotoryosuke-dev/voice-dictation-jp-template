@@ -1,6 +1,6 @@
 # Technical specification: Hanasu, mixed Japanese–English dictation for macOS
 
-**Version:** 2026-10-27
+**Version:** 2026-12-14
 **Applies to:** this repository: Hanasu, a renamed and modified VoiceInk (GPL-3.0)
 **Written for:** two readers. First, the author of a step-by-step build guide (the "roadmap writer"), who turns this into instructions a viewer hands to their own coding agent. Second, that coding agent itself, which builds the app inside an environment nobody here has seen.
 
@@ -38,9 +38,9 @@ The recipient's agent should choose a route with the person, using the criteria 
 
 ### 2.1 Which version to build
 
-- **This release:** the tag `v2.21-jp.6`. Route A clones exactly that tag: `git clone --branch v2.21-jp.6 https://github.com/matsumotoryosuke-dev/voice-dictation-jp-template.git`. The `main` branch may move after the guide is written; the tag does not.
+- **This release:** the tag `v2.21-jp.7`. Route A clones exactly that tag: `git clone --branch v2.21-jp.7 https://github.com/matsumotoryosuke-dev/voice-dictation-jp-template.git`. The `main` branch may move after the guide is written; the tag does not.
 - **The upstream it is based on:** VoiceInk commit `c09cc1f` in Beingpax/VoiceInk (2026-10-01; the app reports version 2.21).
-- **The two commit IDs are not a contradiction.** `c09cc1f` is the commit in upstream's repository. `d04a88f` is the first commit in this repository, which holds that same upstream code unchanged. `git diff d04a88f v2.21-jp.6` shows every change this template makes.
+- **The two commit IDs are not a contradiction.** `c09cc1f` is the commit in upstream's repository. `d04a88f` is the first commit in this repository, which holds that same upstream code unchanged. `git diff d04a88f v2.21-jp.7` shows every change this template makes.
 - GitHub's "Use this template" button copies the current `main` as a single new commit, without this history or the tags. After using it, `d04a88f` does not exist in the new repository; `NOTICE.md` still lists the changes. To keep the version fixed and the history readable, clone the tag instead.
 
 ### 2.2 Name and identity
@@ -125,7 +125,8 @@ Each milestone is an end state. The agent records which milestones are done in a
 
 ### 6.1 Speech recognition engine
 
-- **Primary engine:** Soniox real-time, model `stt-rt-v5`, over WebSocket `wss://stt-rt.soniox.com/transcribe-websocket`. Audio is 16 kHz mono PCM (`pcm_s16le`).
+- **Primary engine:** Soniox real-time, model `stt-rt-v6`, over WebSocket `wss://stt-rt.soniox.com/transcribe-websocket`. Audio is 16 kHz mono PCM (`pcm_s16le`). Soniox removes the v5 models on 2027-02-01; Hanasu moves a saved v5 choice to v6 when it starts.
+- **Authentication:** the API key goes in the WebSocket's `Authorization: Bearer` header, not in the first JSON message. Soniox refuses a key sent only in the JSON from 2027-01-15.
 - **Vocabulary:** the person's dictionary terms are sent in the session configuration as `context.terms`.
 - **Language:** "auto" sends `enable_language_identification: true` with no hint, which is what mixed speech needs. A fixed language sends `language_hints` with `language_hints_strict: true`.
 - **Finishing:** on key release the app sends `{"type":"finalize"}` and pastes the final text. Measured time from release to text: 0.08–0.26 s over 81 real dictations *(measured on one Mac)*.
@@ -250,6 +251,20 @@ One JSON line per dictation in `~/.config/dictation/dictation-log.jsonl`. The jo
 
 ---
 
+### 6.9 Inserting while recording (Right Option)
+
+- **Trigger:** a tap of Right Option alone while the recorder is recording. Right Option held for ⌥-typing does not count. Not registered when an Option key is itself the recording key.
+- **What happens:** the app asks Soniox to finalize the stream so far (`{"type":"finalize"}`, the stream stays open), runs the same text clean-up as a whole dictation except what needs the audio file, and pastes that part. Recording continues; the stop pastes only the rest. Japanese parts join directly; two Latin-script parts get one space.
+- **History:** one record per dictation, with all parts joined.
+- **Limits:** needs Soniox streaming and a mode that pastes without AI enhancement; otherwise a notice says so. If the live stream does not finish, the rest is not pasted (it would repeat the inserted part) and the whole dictation stays in History. A part does not get the leading "うん。" rule of 6.4.
+
+### 6.10 Pasting
+
+- **Methods:** Default (simulated ⌘V), AppleScript (⌘V through System Events), and Direct Typing (Unicode key events, 20 UTF-16 units each, 10 ms apart; the clipboard is untouched). Direct Typing is off unless chosen.
+- **Timing:** pastes run one at a time; each waits 0.20 s before ⌘V so the target app has its focus back after the recorder closes.
+- **Did the app take it:** the text goes on the clipboard as a promise; the target reading it after ⌘V counts as received. A responsive app that has not read it after 1 s (a frozen one after 3 s) counts as not received: the app shows "Copied to clipboard" and leaves the text on the clipboard. Every paste logs `pasteRead=read|notRead|appNotResponding|unknown`.
+- **Clipboard restore:** with "Keep Clipboard Content" on, the previous clipboard comes back after the chosen delay (at most 5 s), unless the clipboard changed meanwhile.
+
 ## 7. Build and environment
 
 ### 7.1 Signing and macOS permissions
@@ -364,4 +379,4 @@ Each is a stop point or a reason the agent can act on.
 | Cost card | `VoiceInk/Features/Dashboard/Usage/*`, `Components/SonioxUsageCard.swift` |
 | Updates off | `VoiceInk/App/Updates/UpdaterViewModel.swift`, `App/MenuBar/MenuBarView.swift`, `Features/Settings/Views/SettingsView.swift` |
 | Unit tests | `Tests/*` (run with `make test-core`) |
-| Everything changed from upstream VoiceInk | `NOTICE.md`; `git diff d04a88f v2.21-jp.6` (`d04a88f` holds upstream `c09cc1f` unchanged; see 2.1) |
+| Everything changed from upstream VoiceInk | `NOTICE.md`; `git diff d04a88f v2.21-jp.7` (`d04a88f` holds upstream `c09cc1f` unchanged; see 2.1) |

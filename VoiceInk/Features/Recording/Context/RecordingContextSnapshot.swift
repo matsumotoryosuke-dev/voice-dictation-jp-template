@@ -36,7 +36,12 @@ enum RecordingContextCaptureService {
     static func startCapture(into store: RecordingContextSnapshotStore) -> [Task<Void, Never>] {
         [
             Task { @MainActor in
-                store.updateClipboardText(NSPasteboard.general.string(forType: .string))
+                // Hanasu's own paste text is no context, and reading it while that paste still
+                // waits to be read would answer its promise and hide a failed paste.
+                let pasteboard = NSPasteboard.general
+                guard pasteboard.string(forType: ClipboardManager.sourceType) != Bundle.main.bundleIdentifier
+                else { return }
+                store.updateClipboardText(pasteboard.string(forType: .string))
             },
             Task { @MainActor in
                 guard !Task.isCancelled else { return }

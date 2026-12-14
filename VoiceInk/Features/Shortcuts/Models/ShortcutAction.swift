@@ -13,6 +13,8 @@ enum ShortcutAction: Hashable {
     case recorderPanelEscape
     case recorderPanelReturn
     case recorderPanelMode(Int)
+    /// Right Option, tapped while recording: insert what has been said so far.
+    case recorderPanelInsert(whileHoldingRecordingKey: Bool)
 
     var userDefaultsKey: String {
         "Shortcut_\(storageName)"
@@ -20,7 +22,7 @@ enum ShortcutAction: Hashable {
 
     var isStored: Bool {
         switch self {
-        case .recorderPanelEscape, .recorderPanelReturn, .recorderPanelMode:
+        case .recorderPanelEscape, .recorderPanelReturn, .recorderPanelMode, .recorderPanelInsert:
             return false
         default:
             return true
@@ -53,6 +55,8 @@ enum ShortcutAction: Hashable {
             return "recorderPanelReturn"
         case .recorderPanelMode(let index):
             return "recorderPanelMode_\(index)"
+        case .recorderPanelInsert(let whileHolding):
+            return whileHolding ? "recorderPanelInsertWhileHolding" : "recorderPanelInsert"
         }
     }
 
@@ -90,6 +94,8 @@ enum ShortcutAction: Hashable {
             return String(localized: "Auto Send")
         case .recorderPanelMode(let index):
             return String(format: String(localized: "Select Mode %@"), Self.displayNumber(forRecorderPanelIndex: index))
+        case .recorderPanelInsert:
+            return String(localized: "Insert So Far")
         }
     }
 

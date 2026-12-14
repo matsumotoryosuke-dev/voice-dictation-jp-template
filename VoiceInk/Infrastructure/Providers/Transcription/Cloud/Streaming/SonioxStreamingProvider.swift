@@ -12,6 +12,10 @@ final class SonioxStreamingProvider: StreamingTranscriptionProvider {
 
     private(set) var transcriptionEvents: AsyncStream<StreamingTranscriptionEvent>
 
+    /// `commit()` sends Soniox's `finalize`, which is answered by one `<fin>` and does not
+    /// end the stream; ending it is a separate message.
+    var supportsMidStreamCommit: Bool { true }
+
     init(modelContext: ModelContext) {
         self.modelContext = modelContext
         var continuation: AsyncStream<StreamingTranscriptionEvent>.Continuation!
@@ -37,7 +41,7 @@ final class SonioxStreamingProvider: StreamingTranscriptionProvider {
 
         do {
             try await client.connect(
-                apiKey: apiKey, model: "stt-rt-v5", language: language, customVocabulary: vocabulary)
+                apiKey: apiKey, model: "stt-rt-v6", language: language, customVocabulary: vocabulary)
         } catch {
             // Clean up forwarding task on connection failure
             forwardingTask?.cancel()

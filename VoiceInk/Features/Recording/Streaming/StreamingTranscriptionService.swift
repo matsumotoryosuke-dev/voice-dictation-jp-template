@@ -131,6 +131,18 @@ class StreamingTranscriptionService {
     private var firstPartialLogged = false
     private var firstCommitLogged = false
 
+    // Inserting part of a dictation while recording goes on.
+    /// Committed segments already handed out by `finalizeSegment()`; the stop returns the rest.
+    private var handedOutSegmentCount = 0
+    /// `commit()` calls sent and committed events received. Once a segment has been finalized
+    /// mid-stream, the stop waits for every answer, so a late one cannot end its wait early.
+    private var commitsSent = 0
+    private var commitsAnswered = 0
+    private var usesMidStreamCommits = false
+    private var isFinalizingSegment = false
+    private var segmentFinalizeTimedOut = false
+    private var segmentSignal: AsyncStream<Void>.Continuation?
+
     init(
         modelContext: ModelContext, fluidAudioService: FluidAudioTranscriptionService? = nil,
         onPartialTranscript: ((String) -> Void)? = nil
@@ -146,6 +158,7 @@ class StreamingTranscriptionService {
         eventConsumerTask?.cancel()
         chunkSource.finish()
         commitSignal?.finish()
+        segmentSignal?.finish()
     }
 
     /// Signal used to notify `waitForFinalCommit` when a new committed segment arrives.
@@ -159,6 +172,7 @@ class StreamingTranscriptionService {
         let start = Date()
         state = .connecting
         committedSegments = []
+        resetSegmentState()
         metrics.reset()
         firstPartialLogged = false
         firstCommitLogged = false
@@ -234,8 +248,11 @@ class StreamingTranscriptionService {
 
         // Send commit to finalize any remaining audio
         do {
+            // Counted before sending, so an answer that arrives first is still matched to it.
+            commitsSent += 1
             try await provider.commit()
         } catch {
+            commitsSent -= 1
             commitSignal?.finish()
             commitSignal = nil
             logger.error("Failed to send commit: \(error, privacy: .public)")
@@ -270,6 +287,59 @@ class StreamingTranscriptionService {
         return .finalized(text: finalText)
     }
 
+    /// Whether `finalizeSegment()` can insert part of the dictation now.
+    var canFinalizeSegment: Bool {
+        state == .streaming && provider?.supportsMidStreamCommit == true
+            && !isFinalizingSegment && !segmentFinalizeTimedOut
+    }
+
+    /// Finalizes what has been said so far without ending the stream, and returns the text
+    /// not handed out before. Nil when the provider cannot, or did not answer within `timeout`:
+    /// that text is not lost, it arrives with the stop instead. After a timeout no more parts
+    /// are taken from this stream.
+    func finalizeSegment(timeout: TimeInterval = 3) async -> String? {
+        guard canFinalizeSegment, let provider else { return nil }
+        isFinalizingSegment = true
+        usesMidStreamCommits = true
+        defer { isFinalizingSegment = false }
+
+        let (signalStream, signalContinuation) = AsyncStream.makeStream(of: Void.self)
+        segmentSignal = signalContinuation
+        commitsSent += 1
+        let target = commitsSent
+        let start = Date()
+
+        do {
+            try await provider.commit()
+        } catch {
+            commitsSent -= 1
+            segmentSignal?.finish()
+            segmentSignal = nil
+            logger.error("Segment finalize could not be sent: \(error, privacy: .public)")
+            return nil
+        }
+
+        let answered = await waitForCommitAnswers(atLeast: target, signalStream: signalStream, timeout: timeout)
+        segmentSignal?.finish()
+        segmentSignal = nil
+
+        guard answered else {
+            segmentFinalizeTimedOut = true
+            logger.warning("Segment finalize got no answer in \(timeout, privacy: .public)s; the text stays for the stop")
+            return nil
+        }
+        guard state == .streaming else { return nil }
+
+        let text = uninsertedCommittedText
+        handedOutSegmentCount = committedSegments.count
+        logger.notice(
+            "Segment finalized elapsed=\(Date().timeIntervalSince(start), format: .fixed(precision: 3), privacy: .public)s chars=\(text.count, privacy: .public)"
+        )
+        // The live preview now shows only what has not been inserted.
+        onPartialTranscript?("")
+        return text
+    }
+
     /// Cancels the streaming session without waiting for results.
     func cancel() {
         state = .cancelled
@@ -283,6 +353,8 @@ class StreamingTranscriptionService {
         // Clean up commit signal if waiting
         commitSignal?.finish()
         commitSignal = nil
+        segmentSignal?.finish()
+        segmentSignal = nil
 
         let providerToDisconnect = provider
         provider = nil
@@ -292,6 +364,7 @@ class StreamingTranscriptionService {
         }
 
         committedSegments = []
+        resetSegmentState()
         logger.notice("Streaming cancelled")
     }
 
@@ -375,15 +448,22 @@ class StreamingTranscriptionService {
                                 "Streaming first committed event chars=\(trimmed.count, privacy: .public) stopElapsed=\(elapsed, format: .fixed(precision: 3), privacy: .public)s"
                             )
                         }
+                        self.commitsAnswered += 1
                         if !trimmed.isEmpty {
                             self.committedSegments.append(trimmed)
                         }
-                        // Refresh the live preview so it keeps showing the full running transcript
-                        // after a commit (instead of resetting to empty until the next partial).
                         if self.state == .streaming {
-                            self.onPartialTranscript?(self.committedSegments.joined(separator: " "))
+                            if self.isFinalizingSegment {
+                                self.segmentSignal?.yield()
+                            } else {
+                                // Refresh the live preview so it keeps showing the running transcript
+                                // after a commit (instead of resetting to empty until the next partial).
+                                self.onPartialTranscript?(self.uninsertedCommittedText)
+                            }
                         }
-                        if self.state == .committing {
+                        if self.state == .committing,
+                            !self.usesMidStreamCommits || self.commitsAnswered >= self.commitsSent
+                        {
                             self.commitSignal?.yield()
                         }
                     }
@@ -393,8 +473,10 @@ class StreamingTranscriptionService {
                             self.firstPartialLogged = true
                             self.logger.notice("Streaming first partial event chars=\(text.count, privacy: .public)")
                         }
-                        if self.state == .streaming {
-                            let prefix = self.committedSegments.joined(separator: " ")
+                        // While a segment is being finalized the preview would still show the
+                        // text about to be inserted; it is cleared once the segment is out.
+                        if self.state == .streaming && !self.isFinalizingSegment {
+                            let prefix = self.uninsertedCommittedText
                             let display: String
                             if prefix.isEmpty {
                                 display = text
@@ -450,7 +532,50 @@ class StreamingTranscriptionService {
             logger.warning("No transcript received from streaming")
         }
 
-        return committedSegments.isEmpty ? "" : committedSegments.joined(separator: " ")
+        return uninsertedCommittedText
+    }
+
+    /// Committed text not yet handed out as an inserted part: all of it when nothing was.
+    /// `dropFirst`, not a range: a cancel empties the segments under a count still set.
+    private var uninsertedCommittedText: String {
+        committedSegments.dropFirst(handedOutSegmentCount).joined(separator: " ")
+    }
+
+    /// Waits until `commitsAnswered` reaches `target`, or `timeout` passes.
+    private func waitForCommitAnswers(
+        atLeast target: Int,
+        signalStream: AsyncStream<Void>,
+        timeout: TimeInterval
+    ) async -> Bool {
+        if commitsAnswered >= target { return true }
+        return await withTaskGroup(of: Bool.self) { group in
+            group.addTask { @MainActor in
+                for await _ in signalStream where self.commitsAnswered >= target {
+                    return true
+                }
+                return false
+            }
+
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                return false
+            }
+
+            let result = await group.next() ?? false
+            group.cancelAll()
+            return result
+        }
+    }
+
+    private func resetSegmentState() {
+        handedOutSegmentCount = 0
+        commitsSent = 0
+        commitsAnswered = 0
+        usesMidStreamCommits = false
+        isFinalizingSegment = false
+        segmentFinalizeTimedOut = false
+        segmentSignal?.finish()
+        segmentSignal = nil
     }
 
     /// Waits for a provider's documented end-of-stream acknowledgement and authoritative full transcript.
@@ -492,5 +617,6 @@ class StreamingTranscriptionService {
         provider = nil
         state = .idle
         committedSegments = []
+        resetSegmentState()
     }
 }

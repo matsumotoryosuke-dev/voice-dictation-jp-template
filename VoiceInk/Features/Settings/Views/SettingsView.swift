@@ -150,7 +150,7 @@ struct SettingsView: View {
                     isEnabled: $restoreClipboardAfterPaste,
                     label: "Keep Clipboard Content",
                     infoMessage:
-                        "Hanasu temporarily uses the clipboard to paste transcription. When enabled, it restores your previous clipboard content after the selected delay. When disabled, the pasted transcription stays on your clipboard."
+                        "Default and AppleScript temporarily use the clipboard to paste transcription. When enabled, Hanasu restores your previous clipboard content after the selected delay. When disabled, the pasted transcription stays on your clipboard. Direct Typing leaves the clipboard unchanged."
                 ) {
                     Picker("Restore Delay", selection: $clipboardRestoreDelay) {
                         Text("250ms").tag(0.25)
@@ -162,6 +162,7 @@ struct SettingsView: View {
                         Text("5s").tag(5.0)
                     }
                 }
+                .disabled(pasteMethodRawValue == PasteMethod.directTyping.rawValue)
 
                 Picker(selection: $pasteMethodRawValue) {
                     ForEach(PasteMethod.allCases) { method in
@@ -171,7 +172,7 @@ struct SettingsView: View {
                     HStack(spacing: 4) {
                         Text("Paste Method")
                         InfoTip(
-                            "Default uses simulated Cmd+V key events. AppleScript can help when custom keyboard layouts do not paste correctly."
+                            "Default uses simulated Cmd+V key events. AppleScript can help when custom keyboard layouts do not paste correctly. Direct Typing types the text without using the clipboard; some editors may not accept it."
                         )
                     }
                 }

@@ -8,7 +8,7 @@ import Foundation
 /// shared vocabulary, where a script can read it:
 ///
 ///     {"at":"2026-09-20T18:21:10Z","clip_s":16.8,"level_db":-41.3,"api_s":0.12,
-///      "path":"stream","model":"Soniox V5","chars":142,"fallback":null,"error":null}
+///      "path":"stream","model":"Soniox V6","chars":142,"fallback":null,"error":null}
 ///
 /// `path` is what actually produced the text: "stream" when the websocket finalised it,
 /// "upload" when it fell back to a file upload (seconds instead of a tenth of one), or

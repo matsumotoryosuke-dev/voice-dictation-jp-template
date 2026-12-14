@@ -110,6 +110,11 @@ class RecorderUIManager: ObservableObject, RecorderPanelPresenting {
                         Task { @MainActor in
                             await engine?.sendAssistantFollowUp(text)
                         }
+                    },
+                    onInsertTapped: { [weak self] in
+                        Task { @MainActor in
+                            await self?.insertTranscriptSoFar()
+                        }
                     }
                 )
             }
@@ -133,6 +138,11 @@ class RecorderUIManager: ObservableObject, RecorderPanelPresenting {
                     onAssistantFollowUp: { [weak engine] text in
                         Task { @MainActor in
                             await engine?.sendAssistantFollowUp(text)
+                        }
+                    },
+                    onInsertTapped: { [weak self] in
+                        Task { @MainActor in
+                            await self?.insertTranscriptSoFar()
                         }
                     }
                 )
@@ -251,6 +261,12 @@ class RecorderUIManager: ObservableObject, RecorderPanelPresenting {
     func finishRecordingAndSend() async {
         guard isRecorderPanelVisible, let engine, engine.recordingState == .recording else { return }
         await engine.toggleRecord(sendAfterPaste: true)
+    }
+
+    /// Inserts what has been said so far and keeps recording.
+    func insertTranscriptSoFar() async {
+        guard isRecorderPanelVisible, let engine, engine.recordingState == .recording else { return }
+        await engine.insertTranscriptSoFar()
     }
 
     var isActivelyRecording: Bool {

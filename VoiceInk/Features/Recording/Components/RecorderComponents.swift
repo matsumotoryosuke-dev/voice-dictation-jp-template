@@ -180,6 +180,35 @@ struct RecorderCloseButton: View {
     }
 }
 
+// MARK: - Insert So Far Button
+
+/// Sits beside the live transcript: puts that text into the field and keeps recording.
+struct RecorderInsertButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(Color.white.opacity(0.13))
+                    .overlay(
+                        Circle()
+                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6)
+                    )
+
+                Image(systemName: "text.insert")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.86))
+            }
+            .frame(width: 21, height: 21)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(String(localized: "Insert so far and keep recording (Right ⌥)"))
+        .accessibilityLabel(Text(String(localized: "Insert so far")))
+    }
+}
+
 // MARK: - Processing Indicator
 
 struct ProcessingIndicator: View {

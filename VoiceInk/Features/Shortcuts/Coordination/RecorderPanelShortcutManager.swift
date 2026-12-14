@@ -115,6 +115,10 @@ final class RecorderPanelShortcutManager: ObservableObject {
             shortcuts[.recorderPanelReturn] = .key(keyCode: UInt16(kVK_Return), modifierFlags: [])
         }
 
+        if recorderUIManager.isActivelyRecording {
+            shortcuts.merge(Self.insertShortcuts()) { current, _ in current }
+        }
+
         if canUseModeShortcuts {
             for (index, keyCode) in Self.digitKeyCodes.enumerated() {
                 shortcuts[.recorderPanelMode(index)] = .key(
@@ -124,8 +128,15 @@ final class RecorderPanelShortcutManager: ObservableObject {
             }
         }
 
+        // A tap of Right Option alone counts, not Right Option held for ⌥-typing.
+        let standaloneActions = Set(shortcuts.keys.filter {
+            if case .recorderPanelInsert = $0 { return true }
+            return false
+        })
+
         visibleRecorderMonitor.start(
             shortcuts: shortcuts,
+            standaloneModifierActions: standaloneActions,
             onShortcutDown: { [weak self] action, _ in
                 Task { @MainActor in
                     await self?.handleRecorderPanelShortcut(action)
@@ -150,9 +161,39 @@ final class RecorderPanelShortcutManager: ObservableObject {
             }
         case .recorderPanelMode(let index):
             handleModeSelectionShortcut(index: index)
+        case .recorderPanelInsert:
+            await recorderUIManager.insertTranscriptSoFar()
         default:
             break
         }
+    }
+
+    /// Right Option, the key beside Right Command: tapped while recording, it inserts what
+    /// has been said so far. The second entry is the same tap while the recording key is held
+    /// (push-to-talk), when that key's flag is down too. Nothing is registered when an Option
+    /// key (Right Option, or either Option) is itself a recording key: one tap would then both
+    /// stop and insert.
+    private static func insertShortcuts() -> [ShortcutAction: Shortcut] {
+        let rightOption = UInt16(kVK_RightOption)
+        let primary = ShortcutStore.shortcut(for: .primaryRecording)
+        let recordingKeys = [primary, ShortcutStore.shortcut(for: .secondaryRecording)].compactMap { $0 }
+        guard !recordingKeys.contains(where: { $0.isModifierOnly && $0.modifierFlags.contains(.option) }) else {
+            return [:]
+        }
+
+        var shortcuts: [ShortcutAction: Shortcut] = [
+            .recorderPanelInsert(whileHoldingRecordingKey: false): .modifierOnly(
+                keyCode: rightOption,
+                modifierFlags: [.option]
+            )
+        ]
+        if let primary, primary.isModifierOnly, !primary.modifierFlags.contains(.option) {
+            shortcuts[.recorderPanelInsert(whileHoldingRecordingKey: true)] = .modifierOnly(
+                keyCode: rightOption,
+                modifierFlags: primary.modifierFlags.union(.option)
+            )
+        }
+        return shortcuts
     }
 
     private func handleEscapeShortcut() async {

@@ -15,9 +15,13 @@
 | 追加・変更したこと | 何のためか |
 |---|---|
 | **名前とアイコンを Hanasu に** | VoiceInk の名前とアイコンは原作者のものなので、アプリの表示名・アイコン・画面の文言を Hanasu に変えました。有料版（Pro）の画面と、本家のお知らせ配信も外しています。 |
-| **Soniox のリアルタイム認識を前提にした設定** | 日本語の文中に英単語が入る話し方を、もっとも正確に文字にできたのが Soniox（`stt-rt-v5`）でした。キーを離してから約0.1秒で確定します。 |
+| **Soniox のリアルタイム認識を前提にした設定** | 日本語の文中に英単語が入る話し方を、もっとも正確に文字にできたのが Soniox（検証時は `stt-rt-v5`、今は後継の `stt-rt-v6`）でした。キーを離してから約0.1秒で確定します。 |
 | **クラウドが失敗したらローカルの Whisper に切り替える** | ネット切断・キーの拒否・空の返答のときは、端末内の Whisper で文字にし、切り替えたことを画面に出します。 |
 | **右 Command キーの誤作動を防ぐ** | 右 Command を他のキーやクリックと一緒に押したときに、録音が始まってしまう不具合を防ぎます。 |
+| **録音中に右 Option で、そこまでを入力** | 録音を止めずに、そこまで話した分だけを先に入力します。録音はそのまま続き、止めたときは残りだけを入力します。 |
+| **貼り付けの安定化と、失敗したときの通知**（本家 VoiceInk から取り込み） | 貼り付けを1件ずつ行い、相手のアプリが文字を受け取らなかったときは「Copied to clipboard」と出して、文字をクリップボードに残します。手で ⌘V を押せば入ります。 |
+| **Direct Typing**（本家から取り込み） | クリップボードを使わずに文字を打ち込む貼り付け方法を、Settings で選べます。既定は従来の ⌘V です。 |
+| **口述中は画面をスリープさせない**（本家から取り込み） | 長く話している間に画面が暗くならないようにします。 |
 | **日本語のフィラー除去** | 「えっと」「えー」「うーん」「あのー」などを消します。「まあ」は文頭か読点の前で消し、「あの」「その」は読点の前だけで消します。「あの件」「その件」は残ります。 |
 | **辞書の自動学習を日本語と Electron アプリで動くように修正** | 貼り付けた後に手で直した語を拾い、ローカル AI（Ollama）が辞書に入れるか判定します。Claude・Notion・Obsidian・Slack など Electron 製のアプリでも拾えるようにし、チャット欄で送信した後でも直した内容が消えないようにしました。AI が却下した修正も一覧にチェックなしで出るので、最終判断は自分でできます。AI が判定を返さなかった修正は、却下扱いにせず見直し待ちに戻し、警告を出します。 |
 | **共有語彙ファイル** | `~/.config/dictation/vocabulary.json` を辞書と双方向で同期します。他のツールからも同じ語彙を使えます。 |
@@ -30,14 +34,14 @@
 
 ## 版
 
-- **このリリース**：タグ `v2.21-jp.6`。版を固定したいときは、このタグを指定して取得してください。`main` ブランチは後から変わることがあります。
+- **このリリース**：タグ `v2.21-jp.7`。版を固定したいときは、このタグを指定して取得してください。`main` ブランチは後から変わることがあります。
 
   ```bash
-  git clone --branch v2.21-jp.6 https://github.com/matsumotoryosuke-dev/voice-dictation-jp-template.git
+  git clone --branch v2.21-jp.7 https://github.com/matsumotoryosuke-dev/voice-dictation-jp-template.git
   ```
 
 - **元にした本家**：Beingpax/VoiceInk のコミット `c09cc1f`（2026-10-01。アプリの表示上の版は 2.21）
-- **このリポジトリの最初のコミット `d04a88f`** は、その本家をそのまま取り込んだものです。`git diff d04a88f v2.21-jp.6` で、このテンプレートの変更をすべて見られます。
+- **このリポジトリの最初のコミット `d04a88f`** は、その本家をそのまま取り込んだものです。`git diff d04a88f v2.21-jp.7` で、このテンプレートの変更をすべて見られます。
 - GitHub の「Use this template」で作ったリポジトリには、この履歴とタグは引き継がれません。
 
 ## 必要なもの
@@ -73,7 +77,7 @@ make test-core
 ## 最初の設定
 
 1. システム設定 → プライバシーとセキュリティで、Hanasu に「マイク」「アクセシビリティ」を許可する
-2. Hanasu の Settings → AI Models → Cloud で Soniox の API キーを入れ、「Soniox V5」を選ぶ
+2. Hanasu の Settings → AI Models → Cloud で Soniox の API キーを入れ、「Soniox V6」を選ぶ
 3. ローカルの代替として、Whisper large-v3-turbo を Hanasu 内でダウンロードする
 4. Shortcuts で右 Command・Hybrid（押して切り替え、長押しで押している間だけ録音）を選ぶ
 5. macOS 標準の音声入力のショートカットは、二重に反応しないようにオフにする
@@ -89,13 +93,15 @@ GPL-3.0。元の VoiceInk と同じライセンスです。改変したファイ
 
 Hanasu is a modified [VoiceInk](https://github.com/Beingpax/VoiceInk) by Beingpax (GPL-3.0), renamed and tuned for speakers who mix Japanese and English inside one sentence:
 
-- Soniox real-time (`stt-rt-v5`) as the primary engine, with your vocabulary sent as context
+- Soniox real-time (`stt-rt-v6`) as the primary engine, with your vocabulary sent as context
 - Cloud-to-local fallback to on-device Whisper when the network, the key or the answer fails, announced on screen
 - Right-Command hybrid shortcut that no longer fires when combined with other keys or a click
+- Right Option while recording inserts what has been said so far and keeps recording; the stop inserts only the rest
+- From upstream VoiceInk: one paste at a time with more time for focus, a "Copied to clipboard" notice that leaves the text on the clipboard when the app never takes the paste, Direct Typing as an optional paste method, and the display kept awake while recording
 - Japanese filler removal that leaves real words intact
 - Auto Learn that actually captures hand corrections in Electron apps and in chat boxes, segments Japanese correctly, survives a slow local reviewer, and shows the reviewer's rejections for you to override
 - A shared vocabulary file with two-way sync, a per-dictation journal (no text), and Soniox spend on the dashboard
 - Self-signed signing so rebuilds keep macOS permissions
 - No self-update, because upstream's updater would install the official app over this one; no paid tier, no upstream announcements
 
-This release is tagged `v2.21-jp.6` and is based on upstream commit `c09cc1f` (2026-10-01); this repository's first commit `d04a88f` holds that upstream unchanged. Requires macOS 15 (Sequoia) or later; tested on Apple Silicon only. Build with `make local`; test with `make test-core`. This is not an official VoiceInk release; the VoiceInk name and icon belong to its author and are not used here.
+This release is tagged `v2.21-jp.7` and is based on upstream commit `c09cc1f` (2026-10-01); this repository's first commit `d04a88f` holds that upstream unchanged. Requires macOS 15 (Sequoia) or later; tested on Apple Silicon only. Build with `make local`; test with `make test-core`. This is not an official VoiceInk release; the VoiceInk name and icon belong to its author and are not used here.

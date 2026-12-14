@@ -270,6 +270,15 @@ actor AutoLearnService {
         return generation
     }
 
+    /// The next paste continues the dictation the current watch follows, so the field will
+    /// hold both. Drop that watch without learning from it: read after the paste, it would
+    /// take the new part for an edit. The next paste's watch covers the whole dictation.
+    func dictationWillContinue() async {
+        guard AutoLearnSettings.isEnabled else { return }
+        lifecycleGeneration &+= 1
+        await discardActiveSession()
+    }
+
     func cancelForAutoSend(generation: UInt64) async {
         guard AutoLearnSettings.isEnabled else { return }
         guard lifecycleGeneration == generation else { return }

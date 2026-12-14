@@ -13,6 +13,8 @@ final class TranscriptionDelivery {
         let responseError: String?
         let isAssistantFollowUp: Bool
         let sendAfterPaste: Bool
+        /// Parts of this dictation already inserted while recording went on.
+        var insertedParts = DictationParts()
     }
 
     struct Actions {
@@ -31,6 +33,16 @@ final class TranscriptionDelivery {
 
         if request.isAssistantFollowUp {
             await deliverFollowUp(request, actions: actions)
+            return
+        }
+
+        // The rest of a dictation that was partly inserted already goes where the parts went.
+        if !request.insertedParts.isEmpty {
+            if let text = request.text {
+                await paste(text, sendAfterPaste: request.sendAfterPaste, insertedParts: request.insertedParts, actions: actions)
+            } else {
+                await actions.dismiss()
+            }
             return
         }
 
@@ -162,14 +174,26 @@ final class TranscriptionDelivery {
         String(format: "%.3f", duration)
     }
 
-    private func paste(_ text: String, sendAfterPaste: Bool, actions: Actions) async {
+    private func paste(
+        _ text: String,
+        sendAfterPaste: Bool,
+        insertedParts: DictationParts = DictationParts(),
+        actions: Actions
+    ) async {
         let textToPaste = deliverableText(from: text)
         let appendSpace = UserDefaults.standard.bool(forKey: "AppendTrailingSpace")
-        let pastedText = textToPaste + (appendSpace ? " " : "")
+        let pastedText = insertedParts.pasteText(for: textToPaste, appendingTrailingSpace: appendSpace)
+        actions.setState(.idle)
         SoundManager.shared.playStopSound()
         await actions.dismiss()
 
-        let pasteTask = CursorPaster.startPasteAtCursor(pastedText)
+        let pasteTask: Task<CursorPaster.PasteOutcome, Never>
+        if insertedParts.isEmpty {
+            pasteTask = CursorPaster.startPasteAtCursor(pastedText)
+        } else {
+            await AutoLearnService.shared.dictationWillContinue()
+            pasteTask = CursorPaster.startPasteAtCursor(pastedText, autoLearnText: insertedParts.inserted + pastedText)
+        }
 
         let selectedKey = FinishAndSendSettings.selectedKey
         let finishAndSendKey: FinishAndSendKey = sendAfterPaste ? selectedKey : .none

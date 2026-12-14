@@ -7,6 +7,7 @@ struct MiniRecorderView<S: RecorderStateProvider & ObservableObject>: View {
     let onRecordButtonTapped: () -> Void
     let onCloseTapped: () -> Void
     let onAssistantFollowUp: (String) -> Void
+    let onInsertTapped: () -> Void
     @AppStorage(RecorderDisplaySettingsKeys.showLiveTranscript) private var showLiveTranscript = true
 
     // MARK: - Layout Constants
@@ -73,7 +74,12 @@ struct MiniRecorderView<S: RecorderStateProvider & ObservableObject>: View {
     private var transcriptSection: some View {
         VStack(spacing: 0) {
             if hasLiveTranscript {
-                LiveTranscriptView(text: stateProvider.partialTranscript)
+                HStack(alignment: .bottom, spacing: 0) {
+                    LiveTranscriptView(text: stateProvider.partialTranscript)
+                    RecorderInsertButton(action: onInsertTapped)
+                        .padding(.trailing, 10)
+                        .padding(.bottom, 6)
+                }
                 Divider().background(Color.white.opacity(0.15))
             }
         }

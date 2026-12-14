@@ -64,9 +64,15 @@ protocol StreamingTranscriptionProvider: AnyObject {
     /// Provider-confirmed full transcript emitted only after all submitted audio has been finalized.
     /// Providers without a distinct end-of-stream acknowledgement use the shared committed-event behavior.
     var finalizationEvents: AsyncStream<String>? { get }
+
+    /// True when `commit()` finalizes the audio sent so far and the stream then carries on,
+    /// answered by exactly one committed event. Only then can part of a dictation be inserted
+    /// while recording goes on.
+    var supportsMidStreamCommit: Bool { get }
 }
 
 extension StreamingTranscriptionProvider {
     var stopDisposition: StreamingStopDisposition { .finalizeStreaming }
     var finalizationEvents: AsyncStream<String>? { nil }
+    var supportsMidStreamCommit: Bool { false }
 }
