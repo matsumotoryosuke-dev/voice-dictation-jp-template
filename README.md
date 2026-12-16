@@ -1,5 +1,9 @@
 # Hanasu（話す）
 
+> **このテンプレートは `v2.21-jp.7`（2026年12月）で更新を終えました。** 今後の修正や機能追加はありません。使い続ける場合は、このリポジトリをテンプレートやフォークとして使い、ご自身で更新してください。`v2.21-jp.7` は Soniox V6 と新しい接続方式に対応しているため、2027年1月15日以降の Soniox の変更後も動きます。それより前の版で作った方は、`v2.21-jp.7` で作り直してください。
+>
+> **This template is no longer maintained.** `v2.21-jp.7` (December 2026) is the final release. Use it as a template or fork it and maintain your copy yourself. `v2.21-jp.7` already uses Soniox V6 and the new WebSocket authentication, so it keeps working after Soniox's January 15, 2027 change; builds from earlier tags should be rebuilt from `v2.21-jp.7`.
+
 日本語と英語が混ざった話し方でも、そのまま文字にできる macOS 用の音声入力アプリ「Hanasu」のテンプレートです。オープンソースの音声入力アプリ [VoiceInk](https://github.com/Beingpax/VoiceInk)（作者 Beingpax、GPL-3.0）をもとに、次の変更を加えています。
 
 名前は、キーを押して**話す**、**離す**と文字になる、という使い方から。アイコンの声の棒は、横に寝かせた**ナス**の形をしています（葉＋ナス）。
