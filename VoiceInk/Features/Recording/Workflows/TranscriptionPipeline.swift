@@ -117,6 +117,7 @@ class TranscriptionPipeline {
                 primaryIsCloud: usesCloud,
                 local: usesCloud ? fallbackModel() : nil,
                 networkReachable: isNetworkReachable(),
+                emptyIsComplete: { !insertedParts.isEmpty && session?.transcribedFromStream == true },
                 transcribe: { candidate in
                     if candidate.id == model.id {
                         if let session {

@@ -33,6 +33,7 @@ struct TranscriptionOutputFilter {
             filteredText,
             japanese: configured.filter { $0.contains { !$0.isASCII } },
             english: configured.filter { $0.allSatisfy(\.isASCII) })
+        filteredText = SpeechCleaner.clean(filteredText)
 
         // Clean whitespace
         filteredText = filteredText.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)

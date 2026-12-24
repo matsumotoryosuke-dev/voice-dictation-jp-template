@@ -2,9 +2,9 @@
 
 This repository, **Hanasu**, is a modified and renamed version of **VoiceInk** by Beingpax (https://github.com/Beingpax/VoiceInk), taken at upstream commit `c09cc1f` (2026-10-01) and distributed under the GNU General Public License v3.0 (see `LICENSE`).
 
-As required by section 5(a) of the GPL, the files below were added or modified relative to that upstream commit. The modifications are dated 2026-09-18 to 2026-12-14. `README.md` was replaced, and the original README is kept unchanged at `docs/UPSTREAM-README.md`.
+As required by section 5(a) of the GPL, the files below were added or modified relative to that upstream commit. The modifications are dated 2026-09-18 to 2026-12-24. `README.md` was replaced, and the original README is kept unchanged at `docs/UPSTREAM-README.md`.
 
-The first commit in this repository (`d04a88f`) holds upstream `c09cc1f` unchanged, so `git diff d04a88f v2.21-jp.7` shows exactly these changes for the release tagged `v2.21-jp.7`.
+The first commit in this repository (`d04a88f`) holds upstream `c09cc1f` unchanged, so `git diff d04a88f v2.21-jp.8` shows exactly these changes for the release tagged `v2.21-jp.8`.
 
 - `Makefile` (modified)
 - `Package.swift` (added)
@@ -149,3 +149,11 @@ Added 2026-11-03 to 2026-12-14: Right Option inserts what has been said so far w
 - `VoiceInk/Infrastructure/SystemIntegration/Paste/PasteMethod.swift` (modified)
 - `VoiceInk/Infrastructure/SystemIntegration/Paste/PasteReadWatcher.swift` (added)
 - `VoiceInk/Infrastructure/SystemIntegration/Processes/ScreenSleepPreventer.swift` (added)
+
+Added 2026-12-16 to 2026-12-24: speech clean-up, no second transcription after inserted parts, and Soniox reconnection ported from upstream VoiceInk by Beingpax (PR #1061) with LLMkit `ff32e36`. Files changed for these, beyond the ones listed above:
+
+- `Tests/RecordingCoreTests/SilentStart.boss.test.swift` (added)
+- `Tests/RecordingCoreTests/SpeechCleaner.boss.test.swift` (added)
+- `VoiceInk/Features/Dictionary/Workflows/WordReplacementService.swift` (modified)
+- `VoiceInk/Features/Recording/Core/SilentStart.swift` (added)
+- `VoiceInk/Features/Recording/Core/SpeechCleaner.swift` (added)

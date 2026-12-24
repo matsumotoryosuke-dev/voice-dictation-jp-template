@@ -1,8 +1,8 @@
 # Hanasu（話す）
 
-> **このテンプレートは `v2.21-jp.7`（2026年12月）で更新を終えました。** 今後の修正や機能追加はありません。使い続ける場合は、このリポジトリをテンプレートやフォークとして使い、ご自身で更新してください。`v2.21-jp.7` は Soniox V6 と新しい接続方式に対応しているため、2027年1月15日以降の Soniox の変更後も動きます。それより前の版で作った方は、`v2.21-jp.7` で作り直してください。
+> **このテンプレートの更新は `v2.21-jp.8`（2026年12月）で終わりです。** 更新を終える方針は変わりませんが、`v2.21-jp.7` には、言い直しや言いよどみがそのまま文字になる、話の途中で間を置くと「。」が入る、同じ文章が2回貼り付けられることがある、という不具合が残っていました。放っておけない内容だったので、最後にこの版で直しました。今後の修正や機能追加はありません。使い続ける場合は、テンプレートやフォークとして使い、ご自身で更新してください。すでに Hanasu を作った方は、`v2.21-jp.8` で作り直すと直ります。`v2.21-jp.6` 以前の版は、2027年1月15日から Soniox につながらなくなります。
 >
-> **This template is no longer maintained.** `v2.21-jp.7` (December 2026) is the final release. Use it as a template or fork it and maintain your copy yourself. `v2.21-jp.7` already uses Soniox V6 and the new WebSocket authentication, so it keeps working after Soniox's January 15, 2027 change; builds from earlier tags should be rebuilt from `v2.21-jp.7`.
+> **This template is no longer maintained; `v2.21-jp.8` (December 2026) is the final release.** It fixes problems left in `v2.21-jp.7`: stammers and hesitations reaching the text, periods inserted where the speaker only paused, and text sometimes pasted twice. No further updates are planned. Use it as a template or fork it and maintain your own copy. Builds from `v2.21-jp.6` or earlier stop connecting to Soniox on January 15, 2027.
 
 日本語と英語が混ざった話し方でも、そのまま文字にできる macOS 用の音声入力アプリ「Hanasu」のテンプレートです。オープンソースの音声入力アプリ [VoiceInk](https://github.com/Beingpax/VoiceInk)（作者 Beingpax、GPL-3.0）をもとに、次の変更を加えています。
 
@@ -27,6 +27,7 @@
 | **Direct Typing**（本家から取り込み） | クリップボードを使わずに文字を打ち込む貼り付け方法を、Settings で選べます。既定は従来の ⌘V です。 |
 | **口述中は画面をスリープさせない**（本家から取り込み） | 長く話している間に画面が暗くならないようにします。 |
 | **日本語のフィラー除去** | 「えっと」「えー」「うーん」「あのー」などを消します。「まあ」は文頭か読点の前で消し、「あの」「その」は読点の前だけで消します。「あの件」「その件」は残ります。 |
+| **言い直しと、途中の「。」を直す** | 「な、何」「the, the」のような言い直しと、「なんか、」「こう、」「ま、」「like,」などの言いよどみを消します。話の途中で間を置いただけで入った「。」は、前後をつなげます。消すか句読点を変えるだけで、別の言葉に置き換えることはありません。同じ読みの漢字の間違いは直りません。 |
 | **辞書の自動学習を日本語と Electron アプリで動くように修正** | 貼り付けた後に手で直した語を拾い、ローカル AI（Ollama）が辞書に入れるか判定します。Claude・Notion・Obsidian・Slack など Electron 製のアプリでも拾えるようにし、チャット欄で送信した後でも直した内容が消えないようにしました。AI が却下した修正も一覧にチェックなしで出るので、最終判断は自分でできます。AI が判定を返さなかった修正は、却下扱いにせず見直し待ちに戻し、警告を出します。 |
 | **共有語彙ファイル** | `~/.config/dictation/vocabulary.json` を辞書と双方向で同期します。他のツールからも同じ語彙を使えます。 |
 | **口述ごとの記録** | `~/.config/dictation/dictation-log.jsonl` に、口述の長さ・音量・どの経路で文字になったか・かかった秒数を1行ずつ残します（本文は残しません）。 |
@@ -38,14 +39,14 @@
 
 ## 版
 
-- **このリリース**：タグ `v2.21-jp.7`。版を固定したいときは、このタグを指定して取得してください。`main` ブランチは後から変わることがあります。
+- **このリリース**：タグ `v2.21-jp.8`。版を固定したいときは、このタグを指定して取得してください。`main` ブランチは後から変わることがあります。
 
   ```bash
-  git clone --branch v2.21-jp.7 https://github.com/matsumotoryosuke-dev/voice-dictation-jp-template.git
+  git clone --branch v2.21-jp.8 https://github.com/matsumotoryosuke-dev/voice-dictation-jp-template.git
   ```
 
 - **元にした本家**：Beingpax/VoiceInk のコミット `c09cc1f`（2026-10-01。アプリの表示上の版は 2.21）
-- **このリポジトリの最初のコミット `d04a88f`** は、その本家をそのまま取り込んだものです。`git diff d04a88f v2.21-jp.7` で、このテンプレートの変更をすべて見られます。
+- **このリポジトリの最初のコミット `d04a88f`** は、その本家をそのまま取り込んだものです。`git diff d04a88f v2.21-jp.8` で、このテンプレートの変更をすべて見られます。
 - GitHub の「Use this template」で作ったリポジトリには、この履歴とタグは引き継がれません。
 
 ## 必要なもの
@@ -103,9 +104,10 @@ Hanasu is a modified [VoiceInk](https://github.com/Beingpax/VoiceInk) by Beingpa
 - Right Option while recording inserts what has been said so far and keeps recording; the stop inserts only the rest
 - From upstream VoiceInk: one paste at a time with more time for focus, a "Copied to clipboard" notice that leaves the text on the clipboard when the app never takes the paste, Direct Typing as an optional paste method, and the display kept awake while recording
 - Japanese filler removal that leaves real words intact
+- Speech clean-up that removes false starts and hedges and joins Japanese sentences split at a pause; it only deletes or changes punctuation
 - Auto Learn that actually captures hand corrections in Electron apps and in chat boxes, segments Japanese correctly, survives a slow local reviewer, and shows the reviewer's rejections for you to override
 - A shared vocabulary file with two-way sync, a per-dictation journal (no text), and Soniox spend on the dashboard
 - Self-signed signing so rebuilds keep macOS permissions
 - No self-update, because upstream's updater would install the official app over this one; no paid tier, no upstream announcements
 
-This release is tagged `v2.21-jp.7` and is based on upstream commit `c09cc1f` (2026-10-01); this repository's first commit `d04a88f` holds that upstream unchanged. Requires macOS 15 (Sequoia) or later; tested on Apple Silicon only. Build with `make local`; test with `make test-core`. This is not an official VoiceInk release; the VoiceInk name and icon belong to its author and are not used here.
+This release is tagged `v2.21-jp.8` and is based on upstream commit `c09cc1f` (2026-10-01); this repository's first commit `d04a88f` holds that upstream unchanged. Requires macOS 15 (Sequoia) or later; tested on Apple Silicon only. Build with `make local`; test with `make test-core`. This is not an official VoiceInk release; the VoiceInk name and icon belong to its author and are not used here.

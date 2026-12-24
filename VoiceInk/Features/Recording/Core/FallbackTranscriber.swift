@@ -18,6 +18,10 @@ enum FallbackTranscriber {
         primaryIsCloud: Bool,
         local: Model?,
         networkReachable: Bool,
+        /// Read after the cloud answered: true when an empty answer means nothing more was said,
+        /// because parts of this dictation were inserted already. The local model would transcribe
+        /// the whole recording again and repeat them.
+        emptyIsComplete: () -> Bool = { false },
         transcribe: (Model) async throws -> String,
         classify: (Error) -> TranscriptionFailure,
         willFallBack: (FallbackReason, Model) async -> Void
@@ -47,7 +51,7 @@ enum FallbackTranscriber {
             // A cloud model that answers with nothing has not transcribed the speech: the
             // local model gets a turn before the user is told there was no speech.
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                primaryIsCloud, let local
+                primaryIsCloud, let local, !emptyIsComplete()
             {
                 if Task.isCancelled { throw CancellationError() }
                 await willFallBack(.emptyResult, local)

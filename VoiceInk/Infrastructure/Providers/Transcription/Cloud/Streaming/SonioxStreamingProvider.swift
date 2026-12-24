@@ -16,6 +16,14 @@ final class SonioxStreamingProvider: StreamingTranscriptionProvider {
     /// end the stream; ending it is a separate message.
     var supportsMidStreamCommit: Bool { true }
 
+    /// LLMkit ff32e36 reconnects a dropped stream up to three times; audio sent while it was
+    /// down is missing from the stream, so the stop then transcribes the whole recording file.
+    /// Ported from Beingpax/VoiceInk PR #1061. `commit()` stays `client.commit()`, a mid-stream
+    /// finalize, because Right Option needs the stream to stay open.
+    var stopDisposition: StreamingStopDisposition {
+        client.requiresFullRecording ? .useBatchFallback : .finalizeStreaming
+    }
+
     init(modelContext: ModelContext) {
         self.modelContext = modelContext
         var continuation: AsyncStream<StreamingTranscriptionEvent>.Continuation!
@@ -46,6 +54,7 @@ final class SonioxStreamingProvider: StreamingTranscriptionProvider {
             // Clean up forwarding task on connection failure
             forwardingTask?.cancel()
             forwardingTask = nil
+            await client.disconnect()
             throw mapError(error)
         }
     }
@@ -113,6 +122,19 @@ final class SonioxStreamingProvider: StreamingTranscriptionProvider {
     }
 
     private func mapError(_ error: Error) -> Error {
+        if let streamingError = error as? SonioxStreamingError {
+            switch streamingError {
+            case .connection(let message):
+                return StreamingTranscriptionError.connectionFailed(message)
+            case .timeout:
+                return StreamingTranscriptionError.timeout
+            case .server, .bufferOverflow, .incompleteStream:
+                return StreamingTranscriptionError.serverError(streamingError.localizedDescription)
+            }
+        }
+        if let urlError = error as? URLError, urlError.code != .cancelled {
+            return StreamingTranscriptionError.connectionFailed(urlError.localizedDescription)
+        }
         guard let llmError = error as? LLMKitError else { return error }
         switch llmError {
         case .missingAPIKey:

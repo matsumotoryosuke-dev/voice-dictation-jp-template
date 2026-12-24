@@ -731,6 +731,17 @@ class VoiceInkEngine: NSObject, ObservableObject {
             text = ParagraphFormatter.format(text)
         }
         text = WordReplacementService.shared.applyReplacements(to: text, using: modelContext)
+        // The first part gets the stop path's leading-"うん。" rule; the file is still being written.
+        if dictationParts.isEmpty, let recordedFile,
+            let wavData = try? Data(contentsOf: recordedFile, options: .mappedIfSafe)
+        {
+            let trimmed = SilenceGuard.droppingLeadingInterjection(
+                text, silentStartSeconds: SilentStart.seconds(wav: wavData))
+            if trimmed != text {
+                logger.notice("Dropped a leading interjection from the first inserted part")
+                text = trimmed
+            }
+        }
 
         let pasted = dictationParts.pasteText(
             for: text,

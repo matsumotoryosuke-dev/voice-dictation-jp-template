@@ -143,6 +143,13 @@ final class WordReplacementService {
         // Preserve every legacy rule. New dictionary mutations prevent source
         // conflicts, but older stores may contain multiple rules for a trigger.
         let prepared = sortedRules.compactMap { rule -> PreparedRule? in
+            // A katakana word ends where the katakana ends: テクスト must not fire inside コンテクスト.
+            if rule.original.range(of: #"^[ァ-ヶー]+$"#, options: .regularExpression) != nil,
+                let regex = try? NSRegularExpression(pattern: "(?<![ァ-ヶー])\(rule.original)(?![ァ-ヶー])")
+            {
+                return PreparedRule(original: rule.original, replacement: rule.replacement, regex: regex)
+            }
+
             guard usesWordBoundaries(for: rule.original) else {
                 return PreparedRule(original: rule.original, replacement: rule.replacement, regex: nil)
             }

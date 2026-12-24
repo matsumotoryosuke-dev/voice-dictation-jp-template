@@ -1,6 +1,6 @@
 # Technical specification: Hanasu, mixed Japanese–English dictation for macOS
 
-**Version:** 2026-12-14
+**Version:** 2026-12-24
 **Applies to:** this repository: Hanasu, a renamed and modified VoiceInk (GPL-3.0)
 **Written for:** two readers. First, the author of a step-by-step build guide (the "roadmap writer"), who turns this into instructions a viewer hands to their own coding agent. Second, that coding agent itself, which builds the app inside an environment nobody here has seen.
 
@@ -38,9 +38,9 @@ The recipient's agent should choose a route with the person, using the criteria 
 
 ### 2.1 Which version to build
 
-- **This release:** the tag `v2.21-jp.7`. Route A clones exactly that tag: `git clone --branch v2.21-jp.7 https://github.com/matsumotoryosuke-dev/voice-dictation-jp-template.git`. The `main` branch may move after the guide is written; the tag does not.
+- **This release:** the tag `v2.21-jp.8`. Route A clones exactly that tag: `git clone --branch v2.21-jp.8 https://github.com/matsumotoryosuke-dev/voice-dictation-jp-template.git`. The `main` branch may move after the guide is written; the tag does not.
 - **The upstream it is based on:** VoiceInk commit `c09cc1f` in Beingpax/VoiceInk (2026-10-01; the app reports version 2.21).
-- **The two commit IDs are not a contradiction.** `c09cc1f` is the commit in upstream's repository. `d04a88f` is the first commit in this repository, which holds that same upstream code unchanged. `git diff d04a88f v2.21-jp.7` shows every change this template makes.
+- **The two commit IDs are not a contradiction.** `c09cc1f` is the commit in upstream's repository. `d04a88f` is the first commit in this repository, which holds that same upstream code unchanged. `git diff d04a88f v2.21-jp.8` shows every change this template makes.
 - GitHub's "Use this template" button copies the current `main` as a single new commit, without this history or the tags. After using it, `d04a88f` does not exist in the new repository; `NOTICE.md` still lists the changes. To keep the version fixed and the history readable, clone the tag instead.
 
 ### 2.2 Name and identity
@@ -165,7 +165,7 @@ Applied to the final text before pasting. The person can edit the list in Settin
 - **Japanese pure hesitations**, removed when they stand alone between boundaries (start/end of text, space, punctuation 、。，．！？!?…「」『』（）()〜~): えーっと, えーと, えっと, えと, えー, えぇ, あのー, あのう, あのぉ, うーん, うー, うぅ, あー, あぁ, んー, んん, そのー, そのう. A following 、 is removed with them.
 - **まあ / まぁ (strong):** removed where it starts a phrase or is followed by a comma, but まあまあ ("so-so") stays.
 - **あの / その (comma only):** removed only when a comma follows, because without one they usually mean "that" (あの件, その件).
-- **なんか:** never removed by default.
+- **なんか:** not in this list; section 6.11 removes it in some positions.
 - **Real words are protected:** a Japanese filler must both start and end at a boundary, so そのうち and へえー are never damaged. Longer forms match first (えーっと before えー).
 - **A lone "うん" from silence is dropped.** Soniox answered near-silent recordings (the key tapped twice without speaking) with "うん。" *(measured on one Mac: five times, each with a mean level between −64 and −69 dB)*. When the whole transcript is うん or ん and the recording's mean level is below −60 dB, nothing is pasted and the app shows "No speech detected". Loudness alone is not enough: real dictations went as quiet as −65 dB, but none of them was a lone interjection. A "うん" actually said is much louder and stays.
 - **A "うん。" in front of speech after a silent start is dropped.** Soniox also fills a silent opening with "うん。" when speech follows it *(measured on one Mac: 29 dictations began with "うん。", and 28 of them had more than 1.2 s of silence before the first word, against 26% of all other dictations)*. When the transcript starts with "うん。" or "ん。" followed by more text, and the recording has more than 1.2 s before its first speech-level sound (a 50 ms window louder than −45 dB, after skipping the first 0.15 s, where the key clicks), the leading "うん。" is removed. "うん、" leading into a sentence ("うん、だから…") starts as promptly as any other dictation and stays. The cost: a "うん。" the speaker really said after a long pause is removed too.
@@ -256,7 +256,7 @@ One JSON line per dictation in `~/.config/dictation/dictation-log.jsonl`. The jo
 - **Trigger:** a tap of Right Option alone while the recorder is recording. Right Option held for ⌥-typing does not count. Not registered when an Option key is itself the recording key.
 - **What happens:** the app asks Soniox to finalize the stream so far (`{"type":"finalize"}`, the stream stays open), runs the same text clean-up as a whole dictation except what needs the audio file, and pastes that part. Recording continues; the stop pastes only the rest. Japanese parts join directly; two Latin-script parts get one space.
 - **History:** one record per dictation, with all parts joined.
-- **Limits:** needs Soniox streaming and a mode that pastes without AI enhancement; otherwise a notice says so. If the live stream does not finish, the rest is not pasted (it would repeat the inserted part) and the whole dictation stays in History. A part does not get the leading "うん。" rule of 6.4.
+- **Limits:** needs Soniox streaming and a mode that pastes without AI enhancement; otherwise a notice says so. If the live stream does not finish, the rest is not pasted (it would repeat the inserted part) and the whole dictation stays in History. The first part gets the leading "うん。" rule of 6.4. If nothing was said after the last part, the stop pastes nothing.
 
 ### 6.10 Pasting
 
@@ -264,6 +264,15 @@ One JSON line per dictation in `~/.config/dictation/dictation-log.jsonl`. The jo
 - **Timing:** pastes run one at a time; each waits 0.20 s before ⌘V so the target app has its focus back after the recorder closes.
 - **Did the app take it:** the text goes on the clipboard as a promise; the target reading it after ⌘V counts as received. A responsive app that has not read it after 1 s (a frozen one after 3 s) counts as not received: the app shows "Copied to clipboard" and leaves the text on the clipboard. Every paste logs `pasteRead=read|notRead|appNotResponding|unknown`.
 - **Clipboard restore:** with "Keep Clipboard Content" on, the previous clipboard comes back after the chosen delay (at most 5 s), unless the clipboard changed meanwhile.
+
+### 6.11 Speech clean-up
+
+Runs after filler removal, on every pasted text including Right Option parts. It only deletes text or changes punctuation; it never substitutes a word.
+
+- **False starts:** a fragment before a comma goes when the next word begins with it, in writing (終わっ、終わってる) or in sound (わ、私). Deliberate repeats (はい、はい / very, very) stay.
+- **Hedges:** なんか、 / なんか、こう、 and, at the start of a phrase, こう、 and ま、. なんか without a comma goes only at the start of a phrase before a kanji, katakana or Latin word, and stays before words such as 変 and 違. English: "like," "you know," "I mean," between commas.
+- **Periods at a pause:** a Japanese 。 after a form that cannot end a sentence (を, は, に, こう …), or before one that cannot start it (ということ …), is joined. Sentences turned round (長いんだよ、この書き方は。) keep theirs. In English only a period after words such as "the" or "because" is joined.
+- **Not repaired:** kanji with the same reading, and most English periods at a pause. Soniox has no setting for hesitations or punctuation *(its documentation, checked 2026-12-24)*.
 
 ## 7. Build and environment
 
@@ -379,4 +388,4 @@ Each is a stop point or a reason the agent can act on.
 | Cost card | `VoiceInk/Features/Dashboard/Usage/*`, `Components/SonioxUsageCard.swift` |
 | Updates off | `VoiceInk/App/Updates/UpdaterViewModel.swift`, `App/MenuBar/MenuBarView.swift`, `Features/Settings/Views/SettingsView.swift` |
 | Unit tests | `Tests/*` (run with `make test-core`) |
-| Everything changed from upstream VoiceInk | `NOTICE.md`; `git diff d04a88f v2.21-jp.7` (`d04a88f` holds upstream `c09cc1f` unchanged; see 2.1) |
+| Everything changed from upstream VoiceInk | `NOTICE.md`; `git diff d04a88f v2.21-jp.8` (`d04a88f` holds upstream `c09cc1f` unchanged; see 2.1) |

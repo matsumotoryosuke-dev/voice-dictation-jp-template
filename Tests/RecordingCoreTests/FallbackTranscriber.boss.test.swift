@@ -18,12 +18,14 @@ private func run(
     results: [String: Result<String, Error>],
     classifyAs: TranscriptionFailure = .unknown,
     cancelDuringPrimary: Bool = false,
+    emptyIsComplete: Bool = false,
     probe: Probe
 ) async -> Outcome {
     let task = Task { () -> Outcome in
         do {
             return .success(try await FallbackTranscriber.transcribe(
                 primary: primary, primaryIsCloud: cloud, local: local, networkReachable: reachable,
+                emptyIsComplete: { emptyIsComplete },
                 transcribe: { (model: String) async throws -> String in
                     probe.events.append("call:\(model)")
                     if cancelDuringPrimary && model == primary { withUnsafeCurrentTask { $0?.cancel() } }
@@ -190,4 +192,14 @@ private func isCancellation(_ r: Outcome) -> Bool {
     let q = Probe()
     let s = await run("p", cloud: false, reachable: false, results: ["p": .success("q")], probe: q)
     #expect(outcome(s)! == ("q", "p", nil))
+}
+
+// 2026-12-24: the speaker stopped right after a Right Option tap. The stream had nothing left, so the
+// whole recording went to Whisper and the inserted text was pasted a second time.
+@Test func nothingLeftAfterInsertedPartsIsNotTranscribedAgain() async {
+    let probe = Probe()
+    let r = await run(results: ["cloud": .success(""), "local": .success("the whole dictation again")],
+                      emptyIsComplete: true, probe: probe)
+    #expect(outcome(r)?.0 == "")
+    #expect(probe.events == ["call:cloud"])
 }
